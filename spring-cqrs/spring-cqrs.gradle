@@ -7,11 +7,12 @@ description = "Spring Cqrs"
 apply plugin: "kotlin"
 
 dependencies {
-    api(project(":spring-aop"))
-    api(project(":spring-beans"))
-    api(project(":spring-core"))
-    api(project(":spring-expression"))
-    api("io.micrometer:micrometer-observation")
+    implementation(project(":spring-aop"))
+    implementation(project(":spring-beans"))
+    implementation(project(":spring-core"))
+    implementation(project(":spring-expression"))
+    implementation(project(":spring-context"))
+    implementation("io.micrometer:micrometer-observation")
     compileOnly("com.google.code.findbugs:jsr305") // for Micrometer context-propagation
     optional(project(":spring-instrument"))
     optional("io.micrometer:context-propagation")

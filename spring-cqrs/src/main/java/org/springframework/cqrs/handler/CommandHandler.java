@@ -19,9 +19,11 @@ package org.springframework.cqrs.handler;
  *
  * @author Kapil Panchal
  * @since 2.5
- * @see Handler
+ * @param <REQ> request object
+ * @param <RES> response object
+ * @see CommandHandler
  */
-public interface Handler<REQ,RES> {
+public interface CommandHandler<REQ,RES> {
 
 	RES handle(REQ command);
 
