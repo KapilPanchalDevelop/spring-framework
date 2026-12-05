@@ -3,7 +3,7 @@
  * the NOTICE and LICENSE files distributed with this project.
  */
 
-package org.springframework.cqrs;
+package org.springframework.cqrs.annotations;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
@@ -25,10 +25,13 @@ import java.lang.annotation.Target;
  *
  * @author Kapil Panchal
  * @since 2.5
- * @see Command
+ * @see Handler
  */
-@Target(ElementType.METHOD)
+@Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
-public @interface Command {
+public @interface Handler {
+
+	String name();
+
 }
