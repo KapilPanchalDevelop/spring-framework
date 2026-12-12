@@ -5,6 +5,9 @@
 
 package org.springframework.cqrs.infrastructure;
 
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.function.Supplier;
 
 import org.apache.commons.logging.Log;
@@ -12,7 +15,6 @@ import org.apache.commons.logging.LogFactory;
 
 import org.springframework.context.ApplicationContext;
 import org.springframework.cqrs.handler.CommandHandler;
-import org.springframework.stereotype.Component;
 
 /**
  * CQRS Indicates that an annotated class is a "Service", originally defined by Domain-Driven
@@ -30,10 +32,10 @@ import org.springframework.stereotype.Component;
  * @since 2.5
  * @see CommandExecutor
  */
-@Component
 public class CommandExecutor {
 
 	private static final Log log = LogFactory.getLog(CommandExecutor.class);
+	private static final Map<String, String> beanMap = new LinkedHashMap<>();
 
 	private final ApplicationContext context;
 
@@ -52,7 +54,11 @@ public class CommandExecutor {
 		log.info("==================Executing context===================");
 		for(String beanName : this.context.getBeanDefinitionNames()) {
 			Class<?> beanType = this.context.getType(beanName);
-			log.info("beanName: " + beanName + " : " + beanType);
+//			log.info("beanName: " + beanName + " : " + beanType);
+			beanMap.putIfAbsent(beanName.toLowerCase(Locale.ROOT), beanName.toLowerCase(Locale.ROOT));
+		}
+		for(Map.Entry<String, String> entry : beanMap.entrySet()) {
+			System.out.println(entry.getValue());
 		}
 		log.info("==================End===================");
 	}
