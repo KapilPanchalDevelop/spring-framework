@@ -48,7 +48,8 @@ import org.springframework.util.MimeType;
  * @since 7.0
  * @param <T> the type of {@link ObjectMapper}
  */
-public abstract class AbstractJacksonDecoder<T extends ObjectMapper> extends JacksonCodecSupport<T> implements HttpMessageDecoder<Object> {
+public abstract class AbstractJacksonDecoder<T extends ObjectMapper> extends JacksonCodecSupport<T>
+		implements HttpMessageDecoder<Object> {
 
 	private int maxInMemorySize = 256 * 1024;
 
@@ -68,6 +69,7 @@ public abstract class AbstractJacksonDecoder<T extends ObjectMapper> extends Jac
 	protected AbstractJacksonDecoder(T mapper, MimeType... mimeTypes) {
 		super(mapper, mimeTypes);
 	}
+
 
 	/**
 	 * Set the max number of bytes that can be buffered by this decoder. This
@@ -192,7 +194,6 @@ public abstract class AbstractJacksonDecoder<T extends ObjectMapper> extends Jac
 	}
 
 	private ObjectReader createObjectReader(T mapper, ResolvableType elementType, @Nullable Map<String, Object> hints) {
-
 		Assert.notNull(elementType, "'elementType' must not be null");
 		Class<?> contextClass = getContextClass(elementType);
 		if (contextClass == null && hints != null) {
@@ -254,13 +255,6 @@ public abstract class AbstractJacksonDecoder<T extends ObjectMapper> extends Jac
 	// HttpMessageDecoder
 
 	@Override
-	public Map<String, Object> getDecodeHints(ResolvableType actualType, ResolvableType elementType,
-			ServerHttpRequest request, ServerHttpResponse response) {
-
-		return getHints(actualType);
-	}
-
-	@Override
 	public List<MimeType> getDecodableMimeTypes() {
 		return getMimeTypes();
 	}
@@ -269,6 +263,14 @@ public abstract class AbstractJacksonDecoder<T extends ObjectMapper> extends Jac
 	public List<MimeType> getDecodableMimeTypes(ResolvableType targetType) {
 		return getMimeTypes(targetType);
 	}
+
+	@Override
+	public Map<String, Object> getDecodeHints(ResolvableType actualType, ResolvableType elementType,
+			ServerHttpRequest request, ServerHttpResponse response) {
+
+		return getHints(actualType);
+	}
+
 
 	// JacksonCodecSupport
 

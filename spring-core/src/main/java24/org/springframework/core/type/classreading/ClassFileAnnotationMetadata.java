@@ -6,19 +6,17 @@
 package org.springframework.core.type.classreading;
 
 import java.lang.classfile.AccessFlags;
+import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassModel;
-import java.lang.classfile.Interfaces;
 import java.lang.classfile.MethodModel;
-import java.lang.classfile.Superclass;
 import java.lang.classfile.attribute.InnerClassInfo;
 import java.lang.classfile.attribute.InnerClassesAttribute;
-import java.lang.classfile.attribute.NestHostAttribute;
-import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import java.lang.classfile.constantpool.ClassEntry;
 import java.lang.constant.ClassDesc;
 import java.lang.reflect.AccessFlag;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
@@ -177,37 +175,23 @@ final class ClassFileAnnotationMetadata implements AnnotationMetadata {
 
 	static ClassFileAnnotationMetadata of(ClassModel classModel, @Nullable ClassLoader classLoader) {
 		Builder builder = new Builder(classLoader);
-		builder.classEntry(classModel.thisClass());
-		String currentClassName = classModel.thisClass().name().stringValue();
-		classModel.elementStream().forEach(classElement -> {
-			switch (classElement) {
-				case AccessFlags flags -> {
-					builder.accessFlags(flags);
-				}
-				case NestHostAttribute _ -> {
-					builder.enclosingClassFromNestHost(classModel.thisClass());
-				}
-				case InnerClassesAttribute innerClasses -> {
-					builder.nestMembers(currentClassName, innerClasses);
-				}
-				case RuntimeVisibleAnnotationsAttribute annotationsAttribute -> {
-					builder.mergedAnnotations(ClassFileAnnotationDelegate.createMergedAnnotations(
-							ClassUtils.convertResourcePathToClassName(currentClassName), annotationsAttribute, classLoader));
-				}
-				case Superclass superclass -> {
-					builder.superClass(superclass);
-				}
-				case Interfaces interfaces -> {
-					builder.interfaces(interfaces);
-				}
-				case MethodModel method -> {
-					builder.method(method);
-				}
-				default -> {
-					// ignore class element
-				}
-			}
-		});
+		ClassEntry thisClass = classModel.thisClass();
+		String currentClassName = thisClass.name().stringValue();
+		builder.classEntry(thisClass);
+		builder.accessFlags(classModel.flags());
+		classModel.superclass().ifPresent(builder::superClass);
+		builder.interfaces(classModel.interfaces());
+		if (classModel.findAttribute(Attributes.nestHost()).isPresent()) {
+			builder.enclosingClassFromNestHost(thisClass);
+		}
+		classModel.findAttribute(Attributes.innerClasses()).ifPresent(innerClasses ->
+				builder.nestMembers(currentClassName, innerClasses));
+		classModel.findAttribute(Attributes.runtimeVisibleAnnotations()).ifPresent(annotations ->
+				builder.mergedAnnotations(ClassFileAnnotationDelegate.createMergedAnnotations(
+						ClassUtils.convertResourcePathToClassName(currentClassName), annotations, classLoader)));
+		for (MethodModel method : classModel.methods()) {
+			builder.method(method);
+		}
 		return builder.build();
 	}
 
@@ -270,13 +254,13 @@ final class ClassFileAnnotationMetadata implements AnnotationMetadata {
 			}
 		}
 
-		void superClass(Superclass superClass) {
+		void superClass(ClassEntry superClass) {
 			this.superClassName = ClassUtils.convertResourcePathToClassName(
-					superClass.superclassEntry().name().stringValue());
+					superClass.name().stringValue());
 		}
 
-		void interfaces(Interfaces interfaces) {
-			for (ClassEntry entry : interfaces.interfaces()) {
+		void interfaces(List<ClassEntry> interfaces) {
+			for (ClassEntry entry : interfaces) {
 				this.interfaceNames.add(ClassUtils.convertResourcePathToClassName(entry.name().stringValue()));
 			}
 		}
@@ -304,9 +288,9 @@ final class ClassFileAnnotationMetadata implements AnnotationMetadata {
 		}
 
 		void method(MethodModel method) {
-			ClassFileMethodMetadata classFileMethodMetadata = ClassFileMethodMetadata.of(method, this.classLoader);
-			if (!classFileMethodMetadata.isSynthetic() && !classFileMethodMetadata.isDefaultConstructor()) {
-				this.declaredMethods.add(classFileMethodMetadata);
+			// Skip synthetic methods and constructors before parsing them
+			if (!method.flags().has(AccessFlag.SYNTHETIC) && !method.methodName().equalsString("<init>")) {
+				this.declaredMethods.add(ClassFileMethodMetadata.of(method, this.className, this.classLoader));
 			}
 		}
 

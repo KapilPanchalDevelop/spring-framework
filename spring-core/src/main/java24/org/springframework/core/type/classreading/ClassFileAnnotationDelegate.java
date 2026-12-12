@@ -10,12 +10,11 @@ import java.lang.classfile.AnnotationElement;
 import java.lang.classfile.AnnotationValue;
 import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import java.lang.reflect.Array;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
@@ -38,11 +37,17 @@ abstract class ClassFileAnnotationDelegate {
 	static MergedAnnotations createMergedAnnotations(
 			String className, RuntimeVisibleAnnotationsAttribute annotationAttribute, @Nullable ClassLoader classLoader) {
 
-		List<MergedAnnotation<?>> annotations = annotationAttribute.annotations()
-				.stream()
-				.map(ann -> createMergedAnnotation(className, ann, classLoader))
-				.filter(Objects::nonNull)
-				.collect(Collectors.toList());
+		List<Annotation> rawAnnotations = annotationAttribute.annotations();
+		if (rawAnnotations.isEmpty()) {
+			return MergedAnnotations.of(Collections.emptyList());
+		}
+		List<MergedAnnotation<?>> annotations = new ArrayList<>(rawAnnotations.size());
+		for (Annotation ann : rawAnnotations) {
+			MergedAnnotation<?> merged = createMergedAnnotation(className, ann, classLoader);
+			if (merged != null) {
+				annotations.add(merged);
+			}
+		}
 		return MergedAnnotations.of(annotations);
 	}
 

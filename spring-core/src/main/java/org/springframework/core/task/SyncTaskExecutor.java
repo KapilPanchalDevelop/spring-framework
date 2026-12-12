@@ -31,9 +31,6 @@ import org.springframework.util.ConcurrencyThrottleSupport;
 @SuppressWarnings("serial")
 public class SyncTaskExecutor extends ConcurrencyThrottleSupport implements TaskExecutor, Serializable {
 
-	private boolean rejectTasksWhenLimitReached = false;
-
-
 	/**
 	 * Specify whether to reject tasks when the concurrency limit has been reached,
 	 * throwing {@link TaskRejectedException} (which extends the common
@@ -41,11 +38,15 @@ public class SyncTaskExecutor extends ConcurrencyThrottleSupport implements Task
 	 * on any further execution attempts.
 	 * <p>The default is {@code false}, blocking the caller until the submission can
 	 * be accepted. Switch this to {@code true} for immediate rejection instead.
+	 * Alternatively, you may configure a {@link #setConcurrencyAccessTimeout timeout}.
+	 * <p>Note: Set either this flag or {@link #setConcurrencyAccessTimeout}, not both.
+	 * Otherwise, the last call is going to override former calls with its setting.
 	 * @since 7.0.3
 	 * @see #setConcurrencyLimit
+	 * @see #setConcurrencyAccessTimeout
 	 */
 	public void setRejectTasksWhenLimitReached(boolean rejectTasksWhenLimitReached) {
-		this.rejectTasksWhenLimitReached = rejectTasksWhenLimitReached;
+		setConcurrencyAccessTimeout(rejectTasksWhenLimitReached ? 0 : -1);
 	}
 
 
@@ -107,14 +108,6 @@ public class SyncTaskExecutor extends ConcurrencyThrottleSupport implements Task
 		else {
 			return task.call();
 		}
-	}
-
-	@Override
-	protected void onLimitReached() {
-		if (this.rejectTasksWhenLimitReached) {
-			onAccessRejected("Concurrency limit reached: " + getConcurrencyLimit());
-		}
-		super.onLimitReached();
 	}
 
 	@Override

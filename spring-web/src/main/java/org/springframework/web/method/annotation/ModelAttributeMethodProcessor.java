@@ -13,7 +13,9 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.jspecify.annotations.Nullable;
 
+import org.springframework.beans.BeanInstantiationException;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.PropertyPathDepthExceededException;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.ResolvableType;
 import org.springframework.util.Assert;
@@ -24,6 +26,7 @@ import org.springframework.validation.Errors;
 import org.springframework.validation.SmartValidator;
 import org.springframework.validation.annotation.ValidationAnnotationUtils;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.support.WebDataBinderFactory;
@@ -133,12 +136,25 @@ public class ModelAttributeMethodProcessor implements HandlerMethodArgumentResol
 			ResolvableType type = ResolvableType.forMethodParameter(parameter);
 			WebDataBinder binder = binderFactory.createBinder(webRequest, attribute, name, type);
 			if (attribute == null) {
-				constructAttribute(binder, webRequest);
+				try {
+					constructAttribute(binder, webRequest);
+				}
+				catch (BeanInstantiationException ex) {
+					if (ex.getCause() instanceof PropertyPathDepthExceededException) {
+						throw nestingDepthExceeded(ex);
+					}
+					throw ex;
+				}
 				attribute = wrapAsOptionalIfNecessary(parameter, binder.getTarget());
 			}
 			if (!binder.getBindingResult().hasErrors()) {
 				if (!mavContainer.isBindingDisabled(name)) {
-					bindRequestParameters(binder, webRequest);
+					try {
+						bindRequestParameters(binder, webRequest);
+					}
+					catch (PropertyPathDepthExceededException ex) {
+						throw nestingDepthExceeded(ex);
+					}
 				}
 				validateIfApplicable(binder, parameter);
 			}
@@ -158,6 +174,13 @@ public class ModelAttributeMethodProcessor implements HandlerMethodArgumentResol
 		mavContainer.addAllAttributes(bindingResultModel);
 
 		return attribute;
+	}
+
+	private static ServletRequestBindingException nestingDepthExceeded(Exception cause) {
+		String message = "Nesting depth of request parameter exceeds the maximum";
+		ServletRequestBindingException ex = new ServletRequestBindingException(message, cause);
+		ex.getBody().setDetail(message);
+		return ex;
 	}
 
 	private static @Nullable Object wrapAsOptionalIfNecessary(MethodParameter parameter, @Nullable Object target) {

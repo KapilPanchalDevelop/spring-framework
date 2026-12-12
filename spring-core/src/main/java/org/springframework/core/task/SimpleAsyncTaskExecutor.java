@@ -83,8 +83,6 @@ public class SimpleAsyncTaskExecutor extends CustomizableThreadCreator
 
 	private boolean cancelRemainingTasksOnClose = false;
 
-	private boolean rejectTasksWhenLimitReached = false;
-
 	private final AtomicBoolean closed = new AtomicBoolean();
 
 	private boolean cancelled = false;  // within activeThreads synchronization
@@ -211,11 +209,28 @@ public class SimpleAsyncTaskExecutor extends CustomizableThreadCreator
 	 * on any further execution attempts.
 	 * <p>The default is {@code false}, blocking the caller until the submission can
 	 * be accepted. Switch this to {@code true} for immediate rejection instead.
+	 * Alternatively, you may configure a {@link #setConcurrencyAccessTimeout timeout}.
+	 * <p>Note: Set either this flag or {@link #setConcurrencyAccessTimeout}, not both.
+	 * Otherwise, the last call is going to override former calls with its setting.
 	 * @since 6.2.6
 	 * @see #setConcurrencyLimit
+	 * @see #setConcurrencyAccessTimeout
 	 */
 	public void setRejectTasksWhenLimitReached(boolean rejectTasksWhenLimitReached) {
-		this.rejectTasksWhenLimitReached = rejectTasksWhenLimitReached;
+		this.concurrencyThrottle.setConcurrencyAccessTimeout(rejectTasksWhenLimitReached ? 0 : -1);
+	}
+
+	/**
+	 * Specify a timeout (in milliseconds) for waiting for access once the
+	 * concurrency limit has been reached.
+	 * <p>The default is -1, indicating no timeout (blocking until interruption).
+	 * Specify 0 to indicate immediate rejection instead, or a concrete timeout
+	 * for bounded waiting.
+	 * @since 7.1.1
+	 * @see #setConcurrencyLimit
+	 */
+	public void setConcurrencyAccessTimeout(long concurrencyAccessTimeout) {
+		this.concurrencyThrottle.setConcurrencyAccessTimeout(concurrencyAccessTimeout);
 	}
 
 	/**
@@ -435,19 +450,11 @@ public class SimpleAsyncTaskExecutor extends CustomizableThreadCreator
 	 * making {@code beforeAccess()} and {@code afterAccess()}
 	 * visible to the surrounding class.
 	 */
-	private class ConcurrencyThrottleAdapter extends ConcurrencyThrottleSupport {
+	private static class ConcurrencyThrottleAdapter extends ConcurrencyThrottleSupport {
 
 		@Override
 		protected void beforeAccess() {
 			super.beforeAccess();
-		}
-
-		@Override
-		protected void onLimitReached() {
-			if (rejectTasksWhenLimitReached) {
-				onAccessRejected("Concurrency limit reached: " + getConcurrencyLimit());
-			}
-			super.onLimitReached();
 		}
 
 		@Override

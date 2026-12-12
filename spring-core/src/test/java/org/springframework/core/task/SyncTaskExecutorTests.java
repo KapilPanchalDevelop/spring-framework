@@ -97,7 +97,32 @@ class SyncTaskExecutorTests {
 		for (int i = 0; i < 2; i++) {
 			futures.add(CompletableFuture.runAsync(() -> executor.execute(target::concurrentOperation)));
 		}
-		Thread.sleep(10);
+		Thread.sleep(50);
+		for (int i = 2; i < 4; i++) {
+			futures.add(CompletableFuture.runAsync(() ->
+					assertThatExceptionOfType(TaskRejectedException.class).isThrownBy(() -> executor.execute(target::concurrentOperation))));
+		}
+		CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+		assertThat(target.current).hasValue(0);
+		assertThat(target.counter).hasValue(2);
+	}
+
+	@Test
+	void accessTimeoutWhenConcurrencyLimitReached() throws Exception {
+		if (ForkJoinPool.getCommonPoolParallelism() < 4) {
+			return;  // not enough concurrency possible
+		}
+
+		SyncTaskExecutor executor = new SyncTaskExecutor();
+		executor.setConcurrencyLimit(2);
+		executor.setConcurrencyAccessTimeout(10);
+
+		ConcurrentClass target = new ConcurrentClass();
+		List<CompletableFuture<?>> futures = new ArrayList<>(10);
+		for (int i = 0; i < 2; i++) {
+			futures.add(CompletableFuture.runAsync(() -> executor.execute(target::concurrentOperation)));
+		}
+		Thread.sleep(50);
 		for (int i = 2; i < 4; i++) {
 			futures.add(CompletableFuture.runAsync(() ->
 					assertThatExceptionOfType(TaskRejectedException.class).isThrownBy(() -> executor.execute(target::concurrentOperation))));

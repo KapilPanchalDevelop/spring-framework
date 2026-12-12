@@ -1159,15 +1159,24 @@ public class DefaultMessageListenerContainer extends AbstractPollingMessageListe
 				break;
 			}
 			catch (Exception ex) {
-				if (ex instanceof JMSException jmsException) {
+				JMSException jmsException = null;
+				if (ex instanceof JMSException directEx) {
+					jmsException = directEx;
+				}
+				else if (ex instanceof ConnectionValidationException && ex.getCause() instanceof JMSException causeEx) {
+					jmsException = causeEx;
+				}
+				if (jmsException != null) {
 					invokeExceptionListener(jmsException);
 				}
 				StringBuilder msg = new StringBuilder();
 				msg.append("Could not refresh JMS Connection for destination '");
 				msg.append(getDestinationDescription()).append("' - retrying using ");
 				msg.append(execution).append(". Cause: ");
-				msg.append(ex instanceof JMSException jmsException ? JmsUtils.buildExceptionMessage(jmsException) :
-						ex.getMessage());
+				if (ex instanceof ConnectionValidationException) {
+					msg.append(ex.getMessage()).append(": ");
+				}
+				msg.append(jmsException != null ? JmsUtils.buildExceptionMessage(jmsException) : ex.getMessage());
 				if (logger.isDebugEnabled()) {
 					logger.error(msg, ex);
 				}
@@ -1205,8 +1214,11 @@ public class DefaultMessageListenerContainer extends AbstractPollingMessageListe
 	/**
 	 * Validate the given connection after a refresh, typically initiated after
 	 * listener setup failure.
-	 * <p>The default implementation creates a test {@code Session} and a test
-	 * {@code MessageConsumer} which also validates {@code Destination} access.
+	 * <p>The default implementation creates a test {@code Session} and validates
+	 * {@code Destination} resolution for a given topic. Queue access is validated
+	 * through the creation of a temporary {@code MessageConsumer}; this is
+	 * skipped for topics since a topic subscription may create extra resources
+	 * (which might not be cleaned up immediately).
 	 * @param con the JMS Connection to validate
 	 * @throws ConnectionValidationException in case of any setup failure
 	 * @since 7.0.4
@@ -1217,10 +1229,19 @@ public class DefaultMessageListenerContainer extends AbstractPollingMessageListe
 		MessageConsumer consumer = null;
 		try {
 			session = createSession(con);
-			consumer = createListenerConsumer(session);
+			if (isPubSubDomain()) {
+				// For a topic (in particular non-durable), just resolve the destination.
+				String destinationName = getDestinationName();
+				if (destinationName != null) {
+					resolveDestinationName(session, destinationName);
+				}
+			}
+			else {
+				consumer = createListenerConsumer(session);
+			}
 		}
 		catch (JMSException ex) {
-			throw new ConnectionValidationException("Failed to create listener for specified destination", ex);
+			throw new ConnectionValidationException("Failed to validate connection for specified destination", ex);
 		}
 		finally {
 			JmsUtils.closeMessageConsumer(consumer);

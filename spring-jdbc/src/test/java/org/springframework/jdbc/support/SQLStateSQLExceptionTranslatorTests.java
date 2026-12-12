@@ -16,6 +16,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.PermissionDeniedDataAccessException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -44,6 +45,11 @@ class SQLStateSQLExceptionTranslatorTests {
 	@Test
 	void translateBadSqlGrammar() {
 		assertTranslation("07", BadSqlGrammarException.class);
+	}
+
+	@Test
+	void translatePermissionDenied() {
+		assertTranslation("42501", PermissionDeniedDataAccessException.class);
 	}
 
 	@Test
@@ -97,11 +103,6 @@ class SQLStateSQLExceptionTranslatorTests {
 	}
 
 	@Test
-	void translateTransientDataAccessResourceFailure() {
-		assertTranslation("S1", TransientDataAccessResourceException.class);
-	}
-
-	@Test
 	void translatePessimisticLockingFailure() {
 		assertTranslation("40", PessimisticLockingFailureException.class);
 	}
@@ -114,6 +115,16 @@ class SQLStateSQLExceptionTranslatorTests {
 	@Test
 	void translateQueryTimeout() {
 		assertTranslation("57014", QueryTimeoutException.class);
+	}
+
+	@Test
+	void translateTransientDataAccessResourceFailure() {
+		assertTranslation("S1", TransientDataAccessResourceException.class);
+	}
+
+	@Test
+	void translateInvalidAuthorization() {
+		assertTranslation("28", PermissionDeniedDataAccessException.class);
 	}
 
 	@Test

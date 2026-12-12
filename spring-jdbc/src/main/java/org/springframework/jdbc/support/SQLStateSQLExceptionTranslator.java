@@ -16,6 +16,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.PermissionDeniedDataAccessException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -120,6 +121,9 @@ public class SQLStateSQLExceptionTranslator extends AbstractFallbackSQLException
 				logger.debug("Extracted SQL state class '" + classCode + "' from value '" + sqlState + "'");
 			}
 			if (BAD_SQL_GRAMMAR_CODES.contains(classCode)) {
+				if (indicatesPermissionDenied(sqlState, sqlEx.getErrorCode())) {
+					return new PermissionDeniedDataAccessException(buildMessage(task, sql, sqlEx), ex);
+				}
 				return new BadSqlGrammarException(task, (sql != null ? sql : ""), ex);
 			}
 			else if (DATA_INTEGRITY_VIOLATION_CODES.contains(classCode)) {
@@ -142,6 +146,9 @@ public class SQLStateSQLExceptionTranslator extends AbstractFallbackSQLException
 			}
 			else if (TRANSIENT_DATA_ACCESS_RESOURCE_CODES.contains(classCode)) {
 				return new TransientDataAccessResourceException(buildMessage(task, sql, sqlEx), ex);
+			}
+			else if ("28".equals(classCode)) {  // aligned with SQLInvalidAuthorizationSpecException
+				return new PermissionDeniedDataAccessException(buildMessage(task, sql, sqlEx), ex);
 			}
 		}
 
@@ -174,6 +181,15 @@ public class SQLStateSQLExceptionTranslator extends AbstractFallbackSQLException
 		return sqlState;
 	}
 
+
+	/**
+	 * Check whether the given SQL state indicates a {@link PermissionDeniedDataAccessException},
+	 * with SQL state 42501 as a specific indication (except for HSQL with error code -5501).
+	 * @param sqlState the SQL state value
+	 */
+	static boolean indicatesPermissionDenied(@Nullable String sqlState, int errorCode) {
+		return ("42501".equals(sqlState) && errorCode != -5501);
+	}
 
 	/**
 	 * Check whether the given SQL state and the associated error code (in case
