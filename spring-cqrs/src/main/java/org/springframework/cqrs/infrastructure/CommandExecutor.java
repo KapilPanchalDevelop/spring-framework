@@ -1,5 +1,11 @@
+/*
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
+ */
+
 package org.springframework.cqrs.infrastructure;
 
+import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -9,6 +15,8 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.MethodIntrospector;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.cqrs.annotations.Command;
 import org.springframework.cqrs.annotations.Handler;
 import org.springframework.cqrs.handler.CommandHandler;
@@ -60,8 +68,14 @@ public class CommandExecutor {
 
 		for (String beanName : this.context.getBeanDefinitionNames()) {
 			Class<?> beanType = this.context.getType(beanName);
-			if (beanType != null && beanType.isAnnotationPresent(Command.class)) {
-				commandMap.putIfAbsent(beanName, beanType.getName());
+			if (beanType != null) {
+				Map<Method, Command> annotatedMethods = MethodIntrospector.selectMethods(beanType,
+						(MethodIntrospector.MetadataLookup<Command>) method ->
+								AnnotatedElementUtils.findMergedAnnotation(method, Command.class));
+				for (Map.Entry<Method, Command> entry : annotatedMethods.entrySet()) {
+					commandMap.putIfAbsent(entry.getValue().name(), beanType.getName() + "#" +
+							entry.getKey().getName());
+				}
 			}
 		}
 
