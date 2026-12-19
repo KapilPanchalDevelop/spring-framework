@@ -7,7 +7,6 @@ package org.springframework.cqrs.infrastructure;
 
 import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -19,6 +18,7 @@ import org.springframework.core.MethodIntrospector;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.cqrs.annotations.Command;
 import org.springframework.cqrs.annotations.Handler;
+import org.springframework.cqrs.data.CommandHandlerMapper;
 import org.springframework.cqrs.handler.CommandHandler;
 
 /**
@@ -40,8 +40,8 @@ import org.springframework.cqrs.handler.CommandHandler;
 public class CommandExecutor {
 
 	private static final Log log = LogFactory.getLog(CommandExecutor.class);
-	private static final Map<String, String> beanMap = new LinkedHashMap<>();
 	private static final Map<String, String> commandMap = new LinkedHashMap<>();
+	private static final Map<String, CommandHandlerMapper> commandHandlerMapper = new LinkedHashMap<>();
 	private static final Map<String, String> handlerMap = new LinkedHashMap<>();
 
 	private final ApplicationContext context;
@@ -59,12 +59,6 @@ public class CommandExecutor {
 	 */
 	public void log() {
 		log.info("==================Executing context===================");
-		for(String beanName : this.context.getBeanDefinitionNames()) {
-			Class<?> beanType = this.context.getType(beanName);
-			if (beanType != null) {
-				beanMap.putIfAbsent(beanName.toLowerCase(Locale.ROOT), beanType.getName());
-			}
-		}
 
 		for (String beanName : this.context.getBeanDefinitionNames()) {
 			Class<?> beanType = this.context.getType(beanName);
@@ -73,8 +67,13 @@ public class CommandExecutor {
 						(MethodIntrospector.MetadataLookup<Command>) method ->
 								AnnotatedElementUtils.findMergedAnnotation(method, Command.class));
 				for (Map.Entry<Method, Command> entry : annotatedMethods.entrySet()) {
-					commandMap.putIfAbsent(entry.getValue().name(), beanType.getName() + "#" +
-							entry.getKey().getName());
+					String commandName = entry.getValue().name();
+					Method commandMethod = entry.getKey();
+					Class<?>[] parameterTypes = commandMethod.getParameterTypes();
+					commandMap.putIfAbsent(commandName, beanType.getName() + "#" +
+							commandMethod.getName());
+					commandHandlerMapper.putIfAbsent(commandName, new CommandHandlerMapper(
+							commandName, (parameterTypes.length > 0 ? parameterTypes[0] : null), null, commandMethod, null));
 				}
 			}
 		}
@@ -83,13 +82,30 @@ public class CommandExecutor {
 			Class<?> beanType = this.context.getType(beanName);
 			if (beanType != null && beanType.isAnnotationPresent(Handler.class)) {
 				handlerMap.putIfAbsent(beanName, beanType.getName());
+				String commandName = beanType.getAnnotation(Handler.class).name();
+				CommandHandlerMapper mapper = commandHandlerMapper.get(commandName);
+				if (mapper != null) {
+					Class<?> commandClass = mapper.getCommandClass();
+					if (commandClass == null) {
+						throw new IllegalStateException("No command parameter found for " + commandName);
+					}
+					Method handlerMethod;
+					try {
+						handlerMethod = beanType.getMethod("handle", commandClass);
+					}
+					catch (NoSuchMethodException ex) {
+						throw new IllegalStateException("No handle method found on " +
+								beanType.getName() + " for command " + commandName, ex);
+					}
+					mapper.setHandlerClass(beanType);
+					mapper.setHandlerMethod(handlerMethod);
+				}
 			}
 		}
-		for(Map.Entry<String, String> entry : beanMap.entrySet()) {
-			log.info(entry.getKey());
-		}
+
 		log.info("Command Map: " + commandMap);
 		log.info("Handler Map: " + handlerMap);
+		log.info("CommandHandlerMapper: " + commandHandlerMapper);
 		log.info("==================End===================");
 	}
 
