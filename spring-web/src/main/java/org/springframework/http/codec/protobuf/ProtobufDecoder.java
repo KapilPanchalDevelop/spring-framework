@@ -122,6 +122,7 @@ public class ProtobufDecoder extends ProtobufCodecSupport implements Decoder<Mes
 
 		return Flux.from(inputStream)
 				.flatMapIterable(decoderFunction)
+				.concatWith(decoderFunction.endOfInput())
 				.doFinally(signalType -> decoderFunction.discard());
 	}
 
@@ -202,8 +203,12 @@ public class ProtobufDecoder extends ProtobufCodecSupport implements Decoder<Mes
 		/**
 		 * Read the message size from the given buffer. This method may be
 		 * called multiple times before the message size is fully read.
-		 * @return the message size, or {@code null} if the data in the
-		 * input buffer was insufficient
+		 * <p>Implementations must consume the bytes they read from the
+		 * buffer, as the decoder relies on this to detect input that ends
+		 * in the middle of the message size.
+		 * @return the message size, which may be {@code 0} for an empty
+		 * message, or {@code null} if the data in the input buffer was
+		 * insufficient
 		 */
 		@Nullable Integer readMessageSize(DataBuffer input);
 	}
@@ -218,6 +223,8 @@ public class ProtobufDecoder extends ProtobufCodecSupport implements Decoder<Mes
 		private @Nullable DataBuffer output;
 
 		private int messageBytesToRead;
+
+		private boolean messageSizeIncomplete;
 
 		private final MessageSizeReader messageSizeReader;
 
@@ -236,10 +243,15 @@ public class ProtobufDecoder extends ProtobufCodecSupport implements Decoder<Mes
 
 				do {
 					if (this.output == null) {
+						int readableByteCount = input.readableByteCount();
 						Integer messageSize = this.messageSizeReader.readMessageSize(input);
 						if (messageSize == null) {
+							if (input.readableByteCount() < readableByteCount) {
+								this.messageSizeIncomplete = true;
+							}
 							return messages;
 						}
+						this.messageSizeIncomplete = false;
 						this.messageBytesToRead = messageSize;
 						if (this.maxMessageSize > 0 && this.messageBytesToRead > this.maxMessageSize) {
 							throw new DataBufferLimitException(
@@ -286,7 +298,19 @@ public class ProtobufDecoder extends ProtobufCodecSupport implements Decoder<Mes
 			}
 		}
 
-		public void discard() {
+		/**
+		 * Signal an error if the input ended in the middle of a message.
+		 */
+		Flux<Message> endOfInput() {
+			return Flux.defer(() -> {
+				if (this.output != null || this.messageSizeIncomplete) {
+					return Flux.error(new DecodingException("Unexpected end of input, incomplete Protobuf message"));
+				}
+				return Flux.empty();
+			});
+		}
+
+		void discard() {
 			if (this.output != null) {
 				DataBufferUtils.release(this.output);
 			}
@@ -347,8 +371,8 @@ public class ProtobufDecoder extends ProtobufCodecSupport implements Decoder<Mes
 			throw new DecodingException("Cannot parse message size: malformed varint");
 		}
 
-		private @Nullable Integer getAndReset() {
-			Integer result = (this.messageSize != 0 ? this.messageSize : null);
+		private Integer getAndReset() {
+			Integer result = this.messageSize;
 			this.offset = 0;
 			this.messageSize = 0;
 			return result;

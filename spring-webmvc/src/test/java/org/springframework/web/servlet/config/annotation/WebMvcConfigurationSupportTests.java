@@ -37,6 +37,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.AbstractJacksonHttpMessageConverter;
 import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.HttpMessageConverters;
+import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.http.converter.xml.JacksonXmlHttpMessageConverter;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.AntPathMatcher;
@@ -219,6 +221,20 @@ class WebMvcConfigurationSupportTests {
 				.containsEntry("smile", MediaType.valueOf("application/x-jackson-smile"))
 				.containsEntry("cbor", MediaType.APPLICATION_CBOR)
 				.containsEntry("yaml", MediaType.APPLICATION_YAML);
+	}
+
+	@Test // gh-37725
+	void contentNegotiationManagerWithYamlConverterOnly() {
+		StringHttpMessageConverter converter = new StringHttpMessageConverter();
+		converter.setSupportedMediaTypes(List.of(MediaType.APPLICATION_YAML));
+		WebMvcConfigurationSupport config = new WebMvcConfigurationSupport() {
+			@Override
+			protected void configureMessageConverters(HttpMessageConverters.ServerBuilder builder) {
+				builder.disableDefaults().addCustomConverter(converter);
+			}
+		};
+		assertThat(config.mvcContentNegotiationManager().getMediaTypeMappings())
+				.containsOnly(Map.entry("yaml", MediaType.APPLICATION_YAML));
 	}
 
 	@Test

@@ -14,6 +14,8 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
 import org.springframework.context.ApplicationContext;
+import org.springframework.cqrs.annotations.Command;
+import org.springframework.cqrs.annotations.Handler;
 import org.springframework.cqrs.handler.CommandHandler;
 
 /**
@@ -36,6 +38,8 @@ public class CommandExecutor {
 
 	private static final Log log = LogFactory.getLog(CommandExecutor.class);
 	private static final Map<String, String> beanMap = new LinkedHashMap<>();
+	private static final Map<String, String> commandMap = new LinkedHashMap<>();
+	private static final Map<String, String> handlerMap = new LinkedHashMap<>();
 
 	private final ApplicationContext context;
 
@@ -54,12 +58,29 @@ public class CommandExecutor {
 		log.info("==================Executing context===================");
 		for(String beanName : this.context.getBeanDefinitionNames()) {
 			Class<?> beanType = this.context.getType(beanName);
-//			log.info("beanName: " + beanName + " : " + beanType);
-			beanMap.putIfAbsent(beanName.toLowerCase(Locale.ROOT), beanName.toLowerCase(Locale.ROOT));
+			if (beanType != null) {
+				beanMap.putIfAbsent(beanName.toLowerCase(Locale.ROOT), beanType.getName());
+			}
+		}
+
+		for (String beanName : this.context.getBeanDefinitionNames()) {
+			Class<?> beanType = this.context.getType(beanName);
+			if (beanType != null && beanType.isAnnotationPresent(Command.class)) {
+				commandMap.putIfAbsent(beanName, beanType.getName());
+			}
+		}
+
+		for (String beanName : this.context.getBeanDefinitionNames()) {
+			Class<?> beanType = this.context.getType(beanName);
+			if (beanType != null && beanType.isAnnotationPresent(Handler.class)) {
+				handlerMap.putIfAbsent(beanName, beanType.getName());
+			}
 		}
 		for(Map.Entry<String, String> entry : beanMap.entrySet()) {
-			System.out.println(entry.getValue());
+			log.info(entry.getKey());
 		}
+		log.info("Command Map: " + commandMap);
+		log.info("Handler Map: " + handlerMap);
 		log.info("==================End===================");
 	}
 
