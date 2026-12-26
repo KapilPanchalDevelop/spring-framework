@@ -6,6 +6,7 @@
 package org.springframework.cqrs.infrastructure;
 
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -32,6 +33,9 @@ import org.springframework.cqrs.handler.CommandHandler;
  *
  * <p>This annotation serves as a specialization of,
  * allowing for implementation classes to be autodetected through classpath scanning.
+ *
+ * ./gradlew build -PskipJavadoc=true
+ * ./gradlew publishToMavenLocal -PskipJavadoc=true
  *
  * @author Kapil Panchal
  * @since 2.5
@@ -80,28 +84,27 @@ public class CommandExecutor {
 
 		for (String beanName : this.context.getBeanDefinitionNames()) {
 			Class<?> beanType = this.context.getType(beanName);
+
 			if (beanType != null && beanType.isAnnotationPresent(Handler.class)) {
 				handlerMap.putIfAbsent(beanName, beanType.getName());
+
 				String commandName = beanType.getAnnotation(Handler.class).name();
 				CommandHandlerMapper mapper = commandHandlerMapper.get(commandName);
+
+				Method handlerMethod = Arrays.stream(beanType.getDeclaredMethods())
+						.filter(method -> method.getName().equals("handle"))
+						.filter(method -> !method.isBridge() && !method.isSynthetic())
+						.findFirst()
+						.orElseThrow(() -> new IllegalStateException(
+								"No handle method found on " + beanType.getName()));
+
 				if (mapper != null) {
-					Class<?> commandClass = mapper.getCommandClass();
-					if (commandClass == null) {
-						throw new IllegalStateException("No command parameter found for " + commandName);
-					}
-					Method handlerMethod;
-					try {
-						handlerMethod = beanType.getMethod("handle", commandClass);
-					}
-					catch (NoSuchMethodException ex) {
-						throw new IllegalStateException("No handle method found on " +
-								beanType.getName() + " for command " + commandName, ex);
-					}
 					mapper.setHandlerClass(beanType);
 					mapper.setHandlerMethod(handlerMethod);
 				}
 			}
 		}
+
 
 		log.info("Command Map: " + commandMap);
 		log.info("Handler Map: " + handlerMap);

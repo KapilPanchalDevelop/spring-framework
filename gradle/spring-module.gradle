@@ -8,6 +8,10 @@ apply plugin: 'me.champeau.jmh'
 apply from: "$rootDir/gradle/publications.gradle"
 apply plugin: "io.spring.nullability"
 
+boolean skipJavadoc = providers.gradleProperty("skipJavadoc")
+		.map { it.toBoolean() }
+		.getOrElse(false)
+
 dependencies {
 	jmh 'org.openjdk.jmh:jmh-core:1.37'
 	jmh 'org.openjdk.jmh:jmh-generator-annprocess:1.37'
@@ -94,8 +98,16 @@ javadoc {
 	logging.captureStandardOutput LogLevel.INFO  // suppress "## warnings" message
 }
 
+if (skipJavadoc) {
+	tasks.named("javadoc").configure {
+		enabled = false
+	}
+}
+
 java {
-	withJavadocJar()
+	if (!skipJavadoc) {
+		withJavadocJar()
+	}
 	withSourcesJar()
 }
 

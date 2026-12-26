@@ -6,6 +6,10 @@ plugins {
 
 description = "Spring Framework API Docs"
 
+boolean skipJavadoc = providers.gradleProperty("skipJavadoc")
+		.map { it.toBoolean() }
+		.getOrElse(false)
+
 apply from: "${rootDir}/gradle/publications.gradle"
 
 repositories {
@@ -53,6 +57,12 @@ javadoc {
 			springAspectsOutput
 		)
 		classpath += files(rootProject.ext.moduleProjects.collect { it.sourceSets.main.compileClasspath })
+	}
+}
+
+if (skipJavadoc) {
+	tasks.named("javadoc").configure {
+		enabled = false
 	}
 }
 
@@ -120,7 +130,9 @@ tasks.register('schemaZip', Zip) {
 publishing {
 	publications {
 		mavenJava(MavenPublication) {
-			artifact docsZip
+			if (!skipJavadoc) {
+				artifact docsZip
+			}
 			artifact schemaZip
 		}
 	}
