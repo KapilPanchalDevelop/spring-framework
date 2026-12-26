@@ -5,14 +5,17 @@
 
 package org.springframework.cqrs.infrastructure;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.MethodIntrospector;
@@ -43,10 +46,8 @@ import org.springframework.cqrs.handler.CommandHandler;
  */
 public class CommandExecutor {
 
-	private static final Log log = LogFactory.getLog(CommandExecutor.class);
-	private static final Map<String, String> commandMap = new LinkedHashMap<>();
-	private static final Map<String, CommandHandlerMapper> commandHandlerMapper = new LinkedHashMap<>();
-	private static final Map<String, String> handlerMap = new LinkedHashMap<>();
+	private final Log log = LogFactory.getLog(CommandExecutor.class);
+	private final Map<String, CommandHandlerMapper> commandHandlerMapper = new LinkedHashMap<>();
 
 	private final ApplicationContext context;
 
@@ -56,13 +57,14 @@ public class CommandExecutor {
 	 */
 	public CommandExecutor(ApplicationContext context) {
 		this.context = context;
+		this.computeMatch();
 	}
 
 	/**
 	 * Log the names and types of beans in the application context.
 	 */
-	public void log() {
-		log.info("==================Executing context===================");
+	public void computeMatch() {
+		this.log.info("==================Executing context===================");
 
 		for (String beanName : this.context.getBeanDefinitionNames()) {
 			Class<?> beanType = this.context.getType(beanName);
@@ -74,10 +76,8 @@ public class CommandExecutor {
 					String commandName = entry.getValue().name();
 					Method commandMethod = entry.getKey();
 					Class<?>[] parameterTypes = commandMethod.getParameterTypes();
-					commandMap.putIfAbsent(commandName, beanType.getName() + "#" +
-							commandMethod.getName());
-					commandHandlerMapper.putIfAbsent(commandName, new CommandHandlerMapper(
-							commandName, (parameterTypes.length > 0 ? parameterTypes[0] : null), null, commandMethod, null));
+					this.commandHandlerMapper.putIfAbsent(commandName.toLowerCase(Locale.ROOT).trim(), new CommandHandlerMapper(
+							commandName, (parameterTypes.length > 0 ? parameterTypes[0] : null), null, commandMethod, null, null));
 				}
 			}
 		}
@@ -86,13 +86,11 @@ public class CommandExecutor {
 			Class<?> beanType = this.context.getType(beanName);
 
 			if (beanType != null && beanType.isAnnotationPresent(Handler.class)) {
-				handlerMap.putIfAbsent(beanName, beanType.getName());
-
-				String commandName = beanType.getAnnotation(Handler.class).name();
-				CommandHandlerMapper mapper = commandHandlerMapper.get(commandName);
+				String commandName = beanType.getAnnotation(Handler.class).name().toLowerCase(Locale.ROOT).trim();
+				CommandHandlerMapper mapper = this.commandHandlerMapper.get(commandName);
 
 				Method handlerMethod = Arrays.stream(beanType.getDeclaredMethods())
-						.filter(method -> method.getName().equals("handle"))
+						.filter(method -> "handle".equalsIgnoreCase(method.getName()))
 						.filter(method -> !method.isBridge() && !method.isSynthetic())
 						.findFirst()
 						.orElseThrow(() -> new IllegalStateException(
@@ -101,23 +99,41 @@ public class CommandExecutor {
 				if (mapper != null) {
 					mapper.setHandlerClass(beanType);
 					mapper.setHandlerMethod(handlerMethod);
+					mapper.setHandler(this.context.getBean(beanName));
 				}
 			}
 		}
 
-
-		log.info("Command Map: " + commandMap);
-		log.info("Handler Map: " + handlerMap);
-		log.info("CommandHandlerMapper: " + commandHandlerMapper);
-		log.info("==================End===================");
+		this.log.info("CommandHandlerMapper: " + this.commandHandlerMapper);
+		this.log.info("==================End===================");
 	}
 
 	/**
 	 * Dispatch the names and types of beans in the application context.
 	 */
-	public <REQ, RES> Supplier<RES> dispatch(
-			CommandHandler<REQ, RES> handler, REQ command) {
+	public <REQ, RES> Supplier<RES> dispatch(CommandHandler<REQ, RES> handler, REQ command) {
 		return () -> handler.handle(command);
+	}
+
+	public <REQ, RES> @Nullable Supplier<RES> dispatch(String commandName, REQ command)
+			throws InvocationTargetException, IllegalAccessException {
+
+		CommandHandlerMapper mapper =
+				this.commandHandlerMapper.get(commandName.toLowerCase(Locale.ROOT).trim());
+
+		if (mapper == null) {
+			return null;
+		}
+
+		Method handlerMethod = mapper.getHandlerMethod();
+		Object handler = mapper.getHandler();
+		if (handlerMethod == null || handler == null) {
+			return null;
+		}
+
+		@SuppressWarnings("unchecked")
+		RES result = (RES) handlerMethod.invoke(handler, command);
+		return () -> result;
 	}
 
 }

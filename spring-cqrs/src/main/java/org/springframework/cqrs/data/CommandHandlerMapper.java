@@ -16,16 +16,18 @@ public final class CommandHandlerMapper {
 	private @Nullable Class<?> handlerClass;
 	private @Nullable Method commandMethod;
 	private @Nullable Method handlerMethod;
+	private @Nullable Object handler;
 
 	public CommandHandlerMapper() {
 	}
 
-	public CommandHandlerMapper(@Nullable String commandName, @Nullable Class<?> commandClass, @Nullable Class<?> handlerClass, @Nullable Method commandMethod, @Nullable Method handlerMethod) {
+	public CommandHandlerMapper(@Nullable String commandName, @Nullable Class<?> commandClass, @Nullable Class<?> handlerClass, @Nullable Method commandMethod, @Nullable Method handlerMethod, @Nullable Object handler) {
 		this.commandName = commandName;
 		this.commandClass = commandClass;
 		this.handlerClass = handlerClass;
 		this.commandMethod = commandMethod;
 		this.handlerMethod = handlerMethod;
+		this.handler = handler;
 	}
 
 	public @Nullable String getCommandName() {
@@ -68,15 +70,12 @@ public final class CommandHandlerMapper {
 		this.handlerMethod = handlerMethod;
 	}
 
-	@Override
-	public String toString() {
-		return "CommandHandlerMapper{" +
-				"commandName='" + this.commandName + '\'' +
-				", commandClass=" + this.commandClass +
-				", handlerClass=" + this.handlerClass +
-				", commandMethod=" + this.commandMethod +
-				", handlerMethod=" + this.handlerMethod +
-				'}';
+	public @Nullable Object getHandler() {
+		return this.handler;
+	}
+
+	public void setHandler(@Nullable Object handler) {
+		this.handler = handler;
 	}
 
 }
