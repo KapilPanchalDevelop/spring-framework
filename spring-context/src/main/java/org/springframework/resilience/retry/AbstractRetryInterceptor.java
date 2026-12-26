@@ -85,7 +85,10 @@ public abstract class AbstractRetryInterceptor implements MethodInterceptor, App
 
 		if (this.reactiveAdapterRegistry != null && !Future.class.isAssignableFrom(method.getReturnType())) {
 			ReactiveAdapter adapter = this.reactiveAdapterRegistry.getAdapter(method.getReturnType());
-			if (adapter != null) {
+			// Only decorate deferred reactive types: resubscribing to a non-deferred type
+			// such as CompletionStage does not re-invoke the target method, so such
+			// methods are retried imperatively below.
+			if (adapter != null && adapter.getDescriptor().isDeferred()) {
 				Object result = invocation.proceed();
 				if (result == null) {
 					return null;

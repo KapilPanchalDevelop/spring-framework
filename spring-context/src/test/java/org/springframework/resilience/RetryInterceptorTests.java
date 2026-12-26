@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -59,6 +60,7 @@ import static org.assertj.core.api.Assertions.assertThatRuntimeException;
  * @author Juergen Hoeller
  * @author Sam Brannen
  * @author Juhwan Lee
+ * @author Sunmok You
  * @since 7.0
  */
 class RetryInterceptorTests {
@@ -348,6 +350,39 @@ class RetryInterceptorTests {
 		assertThatExceptionOfType(CompletionException.class).isThrownBy(() -> proxy.retryOperation().join())
 				.withCauseInstanceOf(IllegalStateException.class);
 		assertThat(target.counter).hasValue(3);
+	}
+
+	@Test
+	void withPostProcessorForMethodReturningCompletionStage() {
+		DefaultListableBeanFactory bf = createBeanFactoryFor(CompletionStageAnnotatedBean.class);
+		CompletionStageAnnotatedBean proxy = bf.getBean(CompletionStageAnnotatedBean.class);
+		CompletionStageAnnotatedBean target = (CompletionStageAnnotatedBean) AopProxyUtils.getSingletonTarget(proxy);
+
+		assertThatIOException().isThrownBy(proxy::retryOperation).withMessage("3");
+		assertThat(target.counter).hasValue(3);
+	}
+
+	@Test
+	void withPostProcessorForMethodReturningCompletionStageWithInterface() {
+		DefaultListableBeanFactory bf = createBeanFactoryFor(CompletionStageBeanWithInterface.class);
+		CompletionStageInterface proxy = bf.getBean(CompletionStageInterface.class);
+		CompletionStageBeanWithInterface target = (CompletionStageBeanWithInterface) AopProxyUtils.getSingletonTarget(proxy);
+
+		assertThat(AopUtils.isJdkDynamicProxy(proxy)).isTrue();
+		assertThatIOException().isThrownBy(proxy::retryOperation).withMessage("3");
+		assertThat(target.counter).hasValue(3);
+	}
+
+	@Test
+	void withPostProcessorForMethodReturningFailedCompletionStage() {
+		DefaultListableBeanFactory bf = createBeanFactoryFor(CompletionStageAnnotatedBean.class);
+		CompletionStageAnnotatedBean proxy = bf.getBean(CompletionStageAnnotatedBean.class);
+		CompletionStageAnnotatedBean target = (CompletionStageAnnotatedBean) AopProxyUtils.getSingletonTarget(proxy);
+
+		assertThatExceptionOfType(CompletionException.class)
+				.isThrownBy(() -> proxy.retryOperationWithFailedStage().toCompletableFuture().join())
+				.withCauseExactlyInstanceOf(IOException.class);
+		assertThat(target.counter).hasValue(1);
 	}
 
 	@Test
@@ -722,6 +757,41 @@ class RetryInterceptorTests {
 		public CompletableFuture<Void> retryOperation() {
 			throw new IllegalStateException(Integer.toString(counter.incrementAndGet()));
 		}
+	}
+
+
+	static class CompletionStageAnnotatedBean {
+
+		AtomicInteger counter = new AtomicInteger();
+
+		@Retryable(maxRetries = 2, delay = 10)
+		public CompletionStage<Void> retryOperation() throws IOException {
+			throw new IOException(Integer.toString(counter.incrementAndGet()));
+		}
+
+		@Retryable(maxRetries = 2, delay = 10)
+		public CompletionStage<Void> retryOperationWithFailedStage() {
+			return CompletableFuture.failedFuture(new IOException(Integer.toString(counter.incrementAndGet())));
+		}
+	}
+
+
+	static class CompletionStageBeanWithInterface implements CompletionStageInterface {
+
+		AtomicInteger counter = new AtomicInteger();
+
+		@Retryable(maxRetries = 2, delay = 10)
+		@Override
+		// Covariant return type: the interface method declares CompletionStage.
+		public CompletableFuture<Void> retryOperation() throws IOException {
+			throw new IOException(Integer.toString(counter.incrementAndGet()));
+		}
+	}
+
+
+	interface CompletionStageInterface {
+
+		CompletionStage<Void> retryOperation() throws IOException;
 	}
 
 
